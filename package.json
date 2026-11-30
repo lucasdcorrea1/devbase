@@ -4,7 +4,7 @@
   "description": "Personal dev command center — Docker, Expo, GitHub repos",
   "main": "electron/main.cjs",
   "scripts": {
-    "dev": "node scripts/dev.mjs",
+    "dev": "concurrently -k -n VITE,ELEC -c cyan,blue \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "vite": "vite",
     "electron": "electron .",
     "validate": "node scripts/validate.mjs",

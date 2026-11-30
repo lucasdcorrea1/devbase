@@ -1,5 +1,10 @@
 import { spawn } from 'child_process';
 import { createConnection } from 'net';
+import { resolve, dirname } from 'path';
+import { fileURLToPath } from 'url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const electronBin = resolve(ROOT, 'node_modules/electron/dist/electron.exe');
 
 function waitForPort(port, timeout = 30_000) {
   return new Promise((resolve, reject) => {
@@ -8,45 +13,40 @@ function waitForPort(port, timeout = 30_000) {
       const s = createConnection(port, '127.0.0.1');
       s.on('connect', () => { s.destroy(); resolve(); });
       s.on('error', () => {
-        if (Date.now() - start > timeout) reject(new Error(`Port ${port} not ready after ${timeout}ms`));
-        else setTimeout(try_, 300);
+        if (Date.now() - start > timeout) return reject(new Error(`Port ${port} timeout`));
+        setTimeout(try_, 400);
       });
     }
     try_();
   });
 }
 
-console.log('[dev] Starting Vite...');
+console.log('[DevBase] Iniciando Vite...');
 const vite = spawn('npx', ['vite'], {
   shell: true,
+  cwd: ROOT,
   stdio: 'inherit',
-  env: { ...process.env, FORCE_COLOR: '1' },
 });
-
-vite.on('error', e => { console.error('[dev] Vite error:', e.message); process.exit(1); });
+vite.on('error', e => { console.error('[DevBase] Vite erro:', e.message); process.exit(1); });
 
 await waitForPort(5173);
-console.log('[dev] Vite ready on :5173 — launching Electron...');
+console.log('[DevBase] Vite pronto em :5173 — abrindo Electron...');
 
-const electron = spawn('npx', ['electron', '.'], {
-  shell: true,
-  stdio: 'inherit',
-  env: { ...process.env, NODE_ENV: 'development', FORCE_COLOR: '1' },
-  cwd: new URL('..', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'),
+// PowerShell Start-Process cria janela visível no desktop Windows (flag STARTF_USESHOWWINDOW)
+const psCmd = `$env:NODE_ENV='development'; Start-Process -FilePath '${electronBin.replace(/\\/g, '\\\\')}' -ArgumentList '.' -WorkingDirectory '${ROOT.replace(/\\/g, '\\\\')}' -WindowStyle Normal`;
+const electron = spawn('powershell', ['-NoProfile', '-NonInteractive', '-Command', psCmd], {
+  stdio: 'ignore',
 });
 
-electron.on('error', e => console.error('[dev] Electron error:', e.message));
-electron.on('close', code => {
-  console.log(`[dev] Electron exited (${code}) — stopping Vite`);
-  vite.kill();
-  process.exit(code ?? 0);
-});
+electron.on('error', e => console.error('[DevBase] Electron erro:', e.message));
 
-function shutdown() {
-  console.log('\n[dev] Shutting down...');
-  electron.kill();
+console.log(`[DevBase] Electron PID ${electron.pid} — janela abrindo...`);
+console.log('[DevBase] Ctrl+C para encerrar o Vite (Electron fecha separado)');
+console.log('[DevBase] ─────────────────────────────────────────────────────');
+
+// Mantém Vite vivo; Electron roda independente
+process.on('SIGINT', () => {
+  console.log('\n[DevBase] Encerrando Vite...');
   vite.kill();
   process.exit(0);
-}
-process.on('SIGINT', shutdown);
-process.on('SIGTERM', shutdown);
+});
